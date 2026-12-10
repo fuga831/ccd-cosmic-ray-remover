@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CCD 宇宙線除去</title>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script src="cosmic.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1c2430; --muted: #5d6b7c;
+    --border: #d9dee5; --accent: #2563eb; --accent-soft: #e6eefc; --warn: #a15c00; --warn-bg: #fff4e0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161c; --panel: #1b2129; --text: #e3e8ef; --muted: #98a4b3;
+      --border: #2e3743; --accent: #6b9bff; --accent-soft: #1f2c44; --warn: #ffb648; --warn-bg: #3a2a10;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; line-height: 1.6; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  h2 { font-size: 1.1rem; margin: 0 0 12px; }
+  p.lead { margin: 0 0 20px; color: var(--muted); }
+  section { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+  #drop { border: 2px dashed var(--border); border-radius: 10px; padding: 32px 16px; text-align: center; cursor: pointer; transition: .15s; }
+  #drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  #drop strong { display: block; font-size: 1.05rem; }
+  #drop span { color: var(--muted); font-size: .9rem; }
+  .settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-top: 16px; }
+  label { display: flex; flex-direction: column; font-size: .85rem; color: var(--muted); gap: 4px; }
+  input[type=number], select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+  button { font: inherit; border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .stat { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+  .stat small { color: var(--muted); }
+  .warn { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 10px 12px; margin: 8px 0; font-size: .92rem; }
+  .error { background: #fde8e8; color: #a11; border-radius: 8px; padding: 10px 12px; margin-top: 12px; }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .chart { width: 100%; height: 340px; }
+  #heatmap { width: 100%; height: 640px; }
+  .hidden { display: none; }
+  .note { color: var(--muted); font-size: .85rem; margin: 8px 0 0; }
+  @media (max-width: 760px) { .charts { grid-template-columns: 1fr; } #heatmap { height: 520px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>CCD 宇宙線除去</h1>
+  <p class="lead">CCD の分光データから宇宙線のスパイクを取り除きます。同じ励起波長を複数回測ったデータは回どうしを比べて他の回の平均で、
+    1回ずつのデータはスペクトルの形と隣の励起波長を見て前後の点をつないだ値で置き換えます。
+    データはこのブラウザの中だけで処理され、どこにも送信されません。</p>
+
+  <section>
+    <div id="drop" tabindex="0" role="button">
+      <strong>ここに .txt ファイルをドロップ</strong>
+      <span>またはクリックしてファイルを選択</span>
+      <input id="file" type="file" accept=".txt,.tsv,.dat,text/plain" hidden>
+    </div>
+    <div class="settings">
+      <label>最初の励起波長 [nm]<input id="exStart" type="number" value="400" step="any"></label>
+      <label>最後の励起波長 [nm]<input id="exEnd" type="number" value="600" step="any"></label>
+      <label>励起波長の刻み [nm]<input id="exStep" type="number" value="5" step="any"></label>
+      <label>スパイク判定の閾値 [σ]<input id="threshold" type="number" value="8" min="1" step="0.5"></label>
+      <label>スパイク周辺の閾値 [σ]<input id="grow" type="number" value="4" min="1" step="0.5"></label>
+    </div>
+    <p class="note">同じ励起波長の測定回数は、行数と励起波長の範囲から自動で決まります（1回測定のファイルにも対応）。設定を変えると自動で計算し直します。閾値を下げるほど多くの点を置き換えます。</p>
+    <div id="error" class="error hidden"></div>
+  </section>
+
+  <div id="results" class="hidden">
+    <section>
+      <h2>結果 <span id="fname" style="font-weight:normal;color:var(--muted);font-size:.9rem"></span></h2>
+      <div class="stats" id="stats"></div>
+      <div id="warnings"></div>
+      <div class="row">
+        <button class="primary" id="dlCleaned">除去後データ (.txt)</button>
+        <button id="dlAveraged">5回平均スペクトル (.txt)</button>
+        <button id="dlSpikes">置き換え一覧 (.csv)</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>スペクトルで確認</h2>
+      <div class="row" style="margin-bottom:8px">
+        <label style="flex-direction:row;align-items:center;gap:8px">励起波長
+          <select id="exSelect"></select></label>
+        <button id="prevEx">◀</button><button id="nextEx">▶</button>
+      </div>
+      <div class="charts">
+        <div id="before" class="chart"></div>
+        <div id="after" class="chart"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>ヒートマップ</h2>
+      <div class="row" style="margin-bottom:8px" id="hmModes">
+        <button data-mode="raw">全フレーム（除去前）</button>
+        <button data-mode="cleaned">全フレーム（除去後）</button>
+        <button data-mode="exem" aria-pressed="true">励起-発光マップ</button>
+      </div>
+      <div id="heatmap"></div>
+      <p class="note">右上のカメラのアイコンで PNG として保存できます。ドラッグで拡大、ダブルクリックで元に戻ります。
+        除去前の表示も除去後と同じ色の範囲で描くので、宇宙線は赤い点として見えます。</p>
+    </section>
+  </div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
