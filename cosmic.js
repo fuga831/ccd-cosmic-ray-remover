@@ -149,7 +149,7 @@
       sxx += (xs[j] - mx) ** 2;
       sxv += (xs[j] - mx) * (vs[j] - mv);
     }
-    let gain = sxv / sxx;
+    let gain = sxx > 0 ? sxv / sxx : 0;  // 信号レベルが1種類しかないときは傾き 0
     let read2 = mv - gain * mx;
     gain = Math.max(gain, 1e-3);
     read2 = Math.max(read2, 1.0);

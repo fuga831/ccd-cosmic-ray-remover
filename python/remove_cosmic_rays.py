@@ -156,7 +156,11 @@ def estimate_noise(level, resid):
         vs.append(sigma**2)
     if len(xs) < 2:
         return 3.0, 0.2  # データが少なすぎるときの保険
-    gain, read2 = np.polyfit(np.array(xs), np.array(vs), 1)  # σ² = gain × 信号 + read²
+    xs, vs = np.array(xs), np.array(vs)
+    if np.ptp(xs) > 0:
+        gain, read2 = np.polyfit(xs, vs, 1)  # σ² = gain × 信号 + read²
+    else:  # 信号レベルが1種類しかないときは傾き 0
+        gain, read2 = 0.0, float(vs.mean())
     gain = max(gain, 1e-3)
     read2 = max(read2, 1.0)
     return float(np.sqrt(read2)), float(gain)
