@@ -106,6 +106,14 @@
         <button data-mode="cleaned">全フレーム（除去後）</button>
         <button data-mode="exem" aria-pressed="true">励起-発光マップ</button>
       </div>
+      <div class="row" style="margin-bottom:8px">
+        <label style="flex-direction:row;align-items:center;gap:6px">色の下限
+          <input id="zmin" type="number" step="any" style="width:110px"></label>
+        <label style="flex-direction:row;align-items:center;gap:6px">色の上限
+          <input id="zmax" type="number" step="any" style="width:110px"></label>
+        <button id="zAuto">自動に戻す</button>
+        <span class="note" style="margin:0">空欄のときは除去後データの最小〜最大に合わせます</span>
+      </div>
       <div id="heatmap"></div>
       <p class="note">右上のカメラのアイコンで PNG として保存できます。ドラッグで拡大、ダブルクリックで元に戻ります。
         除去前の表示も除去後と同じ色の範囲で描くので、宇宙線は赤い点として見えます。</p>

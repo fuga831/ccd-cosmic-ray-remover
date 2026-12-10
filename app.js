@@ -143,6 +143,12 @@
     renderHeatmap();
   });
 
+  ["zmin", "zmax"].forEach((id) => $(id).addEventListener("input", () => { if (state.res) renderHeatmap(); }));
+  $("zAuto").addEventListener("click", () => {
+    $("zmin").value = ""; $("zmax").value = "";
+    if (state.res) renderHeatmap();
+  });
+
   function range(rows) {
     let lo = Infinity, hi = -Infinity;
     for (const r of rows) for (const v of r) { if (v < lo) lo = v; if (v > hi) hi = v; }
@@ -154,6 +160,11 @@
     let z, y, ytitle, hover, title;
     // 色の範囲は除去後のデータで決める（除去前の表示でも同じ範囲）
     let [zmin, zmax] = hmMode === "exem" ? range(res.averaged) : range(res.cleaned);
+    // 入力欄に数値があればそちらを優先。空欄には自動の値を薄く表示しておく
+    $("zmin").placeholder = Math.round(zmin);
+    $("zmax").placeholder = Math.round(zmax);
+    if ($("zmin").value !== "") zmin = Number($("zmin").value);
+    if ($("zmax").value !== "") zmax = Number($("zmax").value);
     if (hmMode === "exem") {
       z = res.averaged.map((r) => Array.from(r));
       y = ex;
