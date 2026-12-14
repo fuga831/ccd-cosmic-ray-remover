@@ -2,14 +2,22 @@
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const state = { name: "", data: null, res: null, ex: [], nRepeat: 5, hmMode: "exem" };
+  const state = { name: "", data: null, res: null, ex: [], nRepeat: 5, hmMode: "exem", unit: "nm" };
+
+  // ---------- 単位（nm / eV）----------
+  // E [eV] = hc / λ = 1239.84193 / λ[nm]
+  const HC = 1239.84193;
+  const conv = (nm) => (state.unit === "eV" ? HC / nm : nm);
+  const exLabel = (nm) => (state.unit === "eV" ? `${(HC / nm).toFixed(3)} eV` : `${nm} nm`);
+  const axisTitle = (kind) => (state.unit === "eV" ? `${kind}エネルギー [eV]` : `${kind}波長 [nm]`);
+  const hoverFmt = () => (state.unit === "eV" ? ":.4f} eV" : ":.1f} nm");
 
   const dark = () => window.matchMedia("(prefers-color-scheme: dark)").matches;
   const baseLayout = () => ({
     margin: { l: 60, r: 20, t: 36, b: 48 },
     paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
     font: { color: dark() ? "#e3e8ef" : "#1c2430", size: 12 },
-    xaxis: { title: { text: "検出波長 [nm]" }, gridcolor: dark() ? "#2e3743" : "#e5e8ec" },
+    xaxis: { title: { text: axisTitle("検出") }, gridcolor: dark() ? "#2e3743" : "#e5e8ec" },
     yaxis: { gridcolor: dark() ? "#2e3743" : "#e5e8ec" },
   });
   const plotCfg = { responsive: true, displaylogo: false,
@@ -98,7 +106,7 @@
       for (let k = 0; k < state.nRepeat; k++) for (const v of state.res.mask[g * state.nRepeat + k]) n += v;
       return n;
     });
-    sel.innerHTML = state.ex.map((e, g) => `<option value="${g}">${e} nm（${counts[g]} 点置換）</option>`).join("");
+    sel.innerHTML = state.ex.map((e, g) => `<option value="${g}">${exLabel(e)}（${counts[g]} 点置換）</option>`).join("");
     if (prev !== "" && +prev < state.ex.length) sel.value = prev;
   }
   $("exSelect").addEventListener("change", renderSpectra);
@@ -115,7 +123,7 @@
     const g = +$("exSelect").value || 0, { data, res, nRepeat } = state;
     const colors = ["#2563eb", "#e8590c", "#2f9e44", "#c2255c", "#7048e8", "#0c8599", "#868e96"];
     const traces = (rows) => Array.from({ length: nRepeat }, (_, k) => ({
-      x: data.wl, y: Array.from(rows[g * nRepeat + k]), type: "scattergl", mode: "lines",
+      x: data.wl.map(conv), y: Array.from(rows[g * nRepeat + k]), type: "scattergl", mode: "lines",
       name: `${k + 1} 回目`, line: { width: 1, color: colors[k % colors.length] },
     }));
     // 縦軸は除去後に合わせる（除去前のスパイクは画面外にはみ出す）
@@ -130,9 +138,18 @@
       l.legend = { orientation: "h", y: 1.0, x: 1, xanchor: "right", yanchor: "bottom", font: { size: 10 } };
       return l;
     };
-    Plotly.react("before", traces(data.counts), layout(`除去前（励起 ${state.ex[g]} nm）`), plotCfg);
-    Plotly.react("after", traces(res.cleaned), layout(`除去後（励起 ${state.ex[g]} nm）`), plotCfg);
+    Plotly.react("before", traces(data.counts), layout(`除去前（励起 ${exLabel(state.ex[g])}）`), plotCfg);
+    Plotly.react("after", traces(res.cleaned), layout(`除去後（励起 ${exLabel(state.ex[g])}）`), plotCfg);
   }
+
+  // ---------- 単位の切り替え ----------
+  $("unitSwitch").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-unit]");
+    if (!b || b.dataset.unit === state.unit) return;
+    state.unit = b.dataset.unit;
+    document.querySelectorAll("#unitSwitch button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    if (state.res) { renderExSelect(); renderSpectra(); renderHeatmap(); }
+  });
 
   // ---------- ヒートマップ ----------
   $("hmModes").addEventListener("click", (e) => {
@@ -167,10 +184,10 @@
     if ($("zmax").value !== "") zmax = Number($("zmax").value);
     if (hmMode === "exem") {
       z = res.averaged.map((r) => Array.from(r));
-      y = ex;
-      ytitle = "励起波長 [nm]";
+      y = ex.map(conv);
+      ytitle = axisTitle("励起");
       title = nRepeat > 1 ? `励起-発光マップ（宇宙線除去後・${nRepeat} 回平均）` : "励起-発光マップ（宇宙線除去後）";
-      hover = "検出 %{x:.1f} nm<br>励起 %{y} nm<br>%{z:.0f}<extra></extra>";
+      hover = `検出 %{x${hoverFmt()}<br>励起 %{y${hoverFmt()}<br>%{z:.0f}<extra></extra>`;
     } else {
       const rows = hmMode === "raw" ? data.counts : res.cleaned;
       z = rows.map((r) => Array.from(r));
@@ -178,16 +195,16 @@
       ytitle = "フレーム番号";
       title = hmMode === "raw" ? "全フレーム（除去前）" : "全フレーム（除去後）";
       const text = rows.map((_, f) => {
-        const lab = `励起 ${ex[Math.floor(f / nRepeat)]} nm・${(f % nRepeat) + 1} 回目`;
+        const lab = `励起 ${exLabel(ex[Math.floor(f / nRepeat)])}・${(f % nRepeat) + 1} 回目`;
         return data.wl.map(() => lab);
       });
-      return draw({ z, y, text, hover: "検出 %{x:.1f} nm<br>%{text}<br>%{z:.0f}<extra></extra>" });
+      return draw({ z, y, text, hover: `検出 %{x${hoverFmt()}<br>%{text}<br>%{z:.0f}<extra></extra>` });
     }
     return draw({ z, y, hover });
 
     function draw(extra) {
       const trace = {
-        type: "heatmap", x: data.wl, y: extra.y, z: extra.z, text: extra.text,
+        type: "heatmap", x: data.wl.map(conv), y: extra.y, z: extra.z, text: extra.text,
         hovertemplate: extra.hover, colorscale: "Jet", zmin, zmax, zsmooth: false,
         colorbar: { title: { text: "カウント", side: "right" }, thickness: 14 },
       };

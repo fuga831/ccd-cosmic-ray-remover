@@ -84,6 +84,12 @@
         <button id="dlAveraged">5回平均スペクトル (.txt)</button>
         <button id="dlSpikes">置き換え一覧 (.csv)</button>
       </div>
+      <div class="row" style="margin-top:12px" id="unitSwitch">
+        <span style="color:var(--muted);font-size:.9rem">グラフの軸</span>
+        <button data-unit="nm" aria-pressed="true">波長 [nm]</button>
+        <button data-unit="eV" aria-pressed="false">エネルギー [eV]</button>
+        <span class="note" style="margin:0">E [eV] = 1239.84 / λ [nm]。ダウンロードするファイルは nm のままです</span>
+      </div>
     </section>
 
     <section>
